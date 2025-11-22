@@ -23,13 +23,18 @@ import {
   DialogContent,
   DialogActions,
   Alert,
-  Snackbar
+  Snackbar,
+  TextField,
+  InputAdornment
 } from '@mui/material';
 import {
   Delete as DeleteIcon,
-  Movie as MovieIcon
+  Movie as MovieIcon,
+  Share as ShareIcon,
+  ContentCopy as CopyIcon
 } from '@mui/icons-material';
 import { useRatings } from '../hooks/useRatings';
+import api from '../config/axios';
 
 const MyRankings = () => {
   const { rawRatings, setRatingsArray } = useRatings();
@@ -37,6 +42,7 @@ const MyRankings = () => {
   const navigate = useNavigate();
   const [snack, setSnack] = useState({ open: Boolean(location.state?.message), message: location.state?.message || '' });
   const [deleteDialog, setDeleteDialog] = useState({ open: false, movieId: null });
+  const [shareDialog, setShareDialog] = useState({ open: false, shareUrl: '', loading: false });
 
   useEffect(() => {
     if (location.state?.message) {
@@ -53,6 +59,36 @@ const MyRankings = () => {
     const updatedRankings = rawRatings.filter(ranking => ranking.id !== deleteDialog.movieId);
     setRatingsArray(updatedRankings);
     setDeleteDialog({ open: false, movieId: null });
+  };
+
+  const handleShareClick = async () => {
+    setShareDialog({ open: true, shareUrl: '', loading: true });
+    try {
+      const response = await api.post('/api/share/generate');
+      setShareDialog({ 
+        open: true, 
+        shareUrl: response.data.shareUrl, 
+        loading: false 
+      });
+    } catch (error) {
+      console.error('Error generating share code:', error);
+      setShareDialog({ 
+        open: true, 
+        shareUrl: '', 
+        loading: false 
+      });
+      setSnack({ 
+        open: true, 
+        message: error.response?.data?.message || 'Failed to generate share link' 
+      });
+    }
+  };
+
+  const handleCopyLink = () => {
+    if (shareDialog.shareUrl) {
+      navigator.clipboard.writeText(shareDialog.shareUrl);
+      setSnack({ open: true, message: 'Link copied to clipboard!' });
+    }
   };
 
   const getRankingColor = (position) => {
@@ -163,16 +199,29 @@ const MyRankings = () => {
           </Alert>
         </Snackbar>
         <Box sx={{ textAlign: 'center', mb: { xs: 4, sm: 6 } }}>
-          <Typography variant="h2" gutterBottom sx={{
-            background: 'linear-gradient(45deg, #00d4ff, #ff6b35)',
-            backgroundClip: 'text',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            mb: 2,
-            fontSize: { xs: '1.75rem', sm: '2.5rem', md: '3rem' },
-          }}>
-            My Movie Rankings
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, mb: 2 }}>
+            <Typography variant="h2" sx={{
+              background: 'linear-gradient(45deg, #00d4ff, #ff6b35)',
+              backgroundClip: 'text',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              fontSize: { xs: '1.75rem', sm: '2.5rem', md: '3rem' },
+            }}>
+              My Movie Rankings
+            </Typography>
+            <IconButton
+              onClick={handleShareClick}
+              sx={{
+                color: '#00d4ff',
+                '&:hover': {
+                  backgroundColor: 'rgba(0, 212, 255, 0.1)',
+                },
+              }}
+              size="large"
+            >
+              <ShareIcon sx={{ fontSize: { xs: '1.5rem', sm: '2rem' } }} />
+            </IconButton>
+          </Box>
           <Typography variant="h6" sx={{ 
             color: 'rgba(255, 255, 255, 0.8)', 
             mb: 4,
@@ -492,6 +541,88 @@ const MyRankings = () => {
           >
             Remove
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Share Dialog */}
+      <Dialog
+        open={shareDialog.open}
+        onClose={() => setShareDialog({ open: false, shareUrl: '', loading: false })}
+        PaperProps={{
+          sx: {
+            backgroundColor: 'rgba(26, 26, 26, 0.95)',
+            backdropFilter: 'blur(20px)',
+            border: '1px solid rgba(0, 212, 255, 0.2)',
+            borderRadius: 4,
+            minWidth: { xs: '90%', sm: 400 },
+          }
+        }}
+      >
+        <DialogTitle sx={{ color: '#ffffff' }}>
+          Share Your Rankings
+        </DialogTitle>
+        <DialogContent>
+          {shareDialog.loading ? (
+            <Typography sx={{ color: 'rgba(255, 255, 255, 0.8)', textAlign: 'center', py: 2 }}>
+              Generating share link...
+            </Typography>
+          ) : shareDialog.shareUrl ? (
+            <Box sx={{ mt: 2 }}>
+              <Typography sx={{ color: 'rgba(255, 255, 255, 0.8)', mb: 2 }}>
+                Share this link with others to let them view your movie rankings:
+              </Typography>
+              <TextField
+                fullWidth
+                value={shareDialog.shareUrl}
+                readOnly
+                variant="outlined"
+                sx={{
+                  '& .MuiOutlinedInput-root': {
+                    color: '#ffffff',
+                    '& fieldset': {
+                      borderColor: 'rgba(0, 212, 255, 0.3)',
+                    },
+                  },
+                }}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={handleCopyLink}
+                        sx={{ color: '#00d4ff' }}
+                      >
+                        <CopyIcon />
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+            </Box>
+          ) : (
+            <Typography sx={{ color: 'rgba(255, 255, 255, 0.8)', textAlign: 'center', py: 2 }}>
+              Failed to generate share link. Please try again.
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => setShareDialog({ open: false, shareUrl: '', loading: false })}
+            sx={{ color: 'rgba(255, 255, 255, 0.7)' }}
+          >
+            Close
+          </Button>
+          {shareDialog.shareUrl && (
+            <Button
+              onClick={handleCopyLink}
+              variant="contained"
+              sx={{
+                background: 'linear-gradient(45deg, #00d4ff, #ff6b35)',
+              }}
+              startIcon={<CopyIcon />}
+            >
+              Copy Link
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </Box>
